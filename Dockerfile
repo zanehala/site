@@ -20,12 +20,10 @@ FROM python:3.12-alpine3.23@sha256:545c16f72456e1861ce634f615cb3ec858099c4e989a4
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY main.py config.py wsgi.py ./
+COPY main.py wsgi.py ./
 COPY --from=content /site/public /public
 
-ENV PROMETHEUS_MULTIPROC_DIR=/tmp
 USER 65534:65534
-RUN set -eu; metrics="$(mktemp -d)"; trap 'rm -rf "$metrics"' EXIT; \
-    PROMETHEUS_MULTIPROC_DIR="$metrics" python -B -c 'from wsgi import app; client = app.test_client(); assert client.get("/test").data == b"1234"; assert all(client.get(path).status_code == 200 for path in ("/", "/about/", "/gravel-map/"))'
+RUN python -B -c 'from wsgi import app; client = app.test_client(); assert client.get("/test").data == b"1234"; assert all(client.get(path).status_code == 200 for path in ("/", "/about/", "/gravel-map/")); assert client.get("/metrics").status_code == 404'
 EXPOSE 8080
-CMD ["gunicorn", "-c", "config.py", "--bind=0.0.0.0:8080", "--workers=4", "wsgi:app"]
+CMD ["gunicorn", "--bind=0.0.0.0:8080", "--workers=4", "wsgi:app"]

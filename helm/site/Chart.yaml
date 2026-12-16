@@ -2,6 +2,6 @@ apiVersion: v2
 name: site
 description: Static site (Hugo) served by the site web server
 type: application
-version: 0.2.0
+version: 0.3.0
 # Overridden by CI to the built image's short SHA.
 appVersion: "c65cb8a"
