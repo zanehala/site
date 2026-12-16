@@ -1,3 +1,4 @@
+{{- if not .Values.networkPolicy.enabled -}}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -7,9 +8,11 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  automountServiceAccountToken: false
   containers:
     - name: wget
       image: busybox
       command: ['wget']
-      args: ['{{ include "site.fullname" . }}:{{ .Values.service.port }}']
+      args: ['--spider', 'http://{{ include "site.fullname" . }}:{{ .Values.service.port }}/test']
   restartPolicy: Never
+{{- end }}

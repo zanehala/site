@@ -43,11 +43,25 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
-Selector labels
+Selector labels — EXACT and immutable; the live Deployment/Service selectors
+match these three labels and must never change (selectors are immutable).
 */}}
 {{- define "site.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "site.name" . }}
+app.kubernetes.io/controller: main
 app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/name: {{ include "site.name" . }}
+{{- end }}
+
+{{/*
+Image reference: digest wins, then tag, then chart appVersion.
+*/}}
+{{- define "site.image" -}}
+{{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
+{{- if .Values.image.digest -}}
+{{- printf "%s@%s" .Values.image.repository .Values.image.digest -}}
+{{- else -}}
+{{- printf "%s:%s" .Values.image.repository $tag -}}
+{{- end -}}
 {{- end }}
 
 {{/*

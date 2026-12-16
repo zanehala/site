@@ -1,0 +1,106 @@
+# Woodpecker CI (replaces the former .drone.yml).
+#
+# Pull requests and master pushes: init the pinned PaperMod submodule and
+# lint/render helm/site. No secrets are used on pull requests.
+# Master pushes additionally build/push the image with the allowlisted buildx
+# plugin and publish the Helm chart to the Gitea package registry.
+# Build smoke checks live in the Dockerfile itself.
+
+when:
+  - event: push
+    branch: master
+  - event: pull_request
+
+steps:
+  - name: init-submodules
+    image: alpine/git:v2.54.0
+    commands:
+      # PaperMod is public and pinned by commit; plain git in a container,
+      # no privileged git helper involved.
+      - git submodule update --init --recursive
+
+  - name: helm-checks
+    image: alpine/helm:3.18.6
+    commands:
+      - helm lint helm/site
+      - helm template site helm/site
+
+  - name: build-image
+    image: woodpeckerci/plugin-docker-buildx
+    settings:
+      registry: git.h2.zanelab.com
+      repo: git.h2.zanelab.com/zhala/site
+      username: gitea_admin
+      password:
+        from_secret: gitea_registry_token
+      dockerfile: Dockerfile
+      tags: "${CI_COMMIT_SHA:0:7}"
+      platforms: linux/amd64
+    when:
+      - event: push
+        branch: master
+    depends_on:
+      - init-submodules
+      - helm-checks
+
+  - name: publish-chart
+    image: alpine/helm:3.18.6
+    environment:
+      GITEA_REGISTRY_TOKEN:
+        from_secret: gitea_registry_token
+    when:
+      - event: push
+        branch: master
+    depends_on:
+      - build-image
+    commands:
+      - apk add --no-cache curl ca-certificates >/dev/null
+      - |
+        set -eu
+        CHART_NAME=$(awk '/^name:/ {gsub(/"/, ""); print $2; exit}' helm/site/Chart.yaml)
+        BASE_VERSION=$(awk '/^version:/ {gsub(/"/, ""); print $2; exit}' helm/site/Chart.yaml)
+        if [ -z "$CHART_NAME" ] || [ -z "$BASE_VERSION" ]; then
+          echo "could not parse name/version from helm/site/Chart.yaml" >&2
+          exit 1
+        fi
+        VERSION="$BASE_VERSION-ci.$CI_PIPELINE_NUMBER"
+        APP_VERSION="${CI_COMMIT_SHA:0:7}"
+        if [ -z "$GITEA_REGISTRY_TOKEN" ]; then
+          echo "secret gitea_registry_token is not set" >&2
+          exit 1
+        fi
+        helm package helm/site --version "$VERSION" --app-version "$APP_VERSION"
+        PACKAGE="$CHART_NAME-$VERSION.tgz"
+        echo "packaged $PACKAGE (appVersion $APP_VERSION)"
+        AUTH="gitea_admin:$GITEA_REGISTRY_TOKEN"
+        GITEA_URL="https://git.h2.zanelab.com"
+        UPLOAD_URL="$GITEA_URL/api/packages/zhala/helm/api/charts"
+        upload_log=$(mktemp)
+        trap 'rm -f "$upload_log"' EXIT
+        code=$(curl -sS -o "$upload_log" -w '%{http_code}' --user "$AUTH" --request POST --upload-file "$PACKAGE" "$UPLOAD_URL")
+        case "$code" in
+        200|201)
+          echo "published $PACKAGE (HTTP $code)"
+          ;;
+        409)
+          # Restarted pipeline with an already-published version: treat as
+          # success only if the published chart matches this build exactly.
+          compare_dir=$(mktemp -d)
+          trap 'rm -rf "$compare_dir"; rm -f "$upload_log"' EXIT
+          mkdir "$compare_dir/local" "$compare_dir/published"
+          curl -fsS -o "$compare_dir/published.tgz" "$GITEA_URL/api/packages/zhala/helm/$PACKAGE"
+          tar -xzf "$PACKAGE" -C "$compare_dir/local"
+          tar -xzf "$compare_dir/published.tgz" -C "$compare_dir/published"
+          if diff -r "$compare_dir/local" "$compare_dir/published"; then
+            echo "already-published $VERSION is identical to this build; treating as success"
+          else
+            echo "already-published $VERSION differs from this build; failing" >&2
+            exit 1
+          fi
+          ;;
+        *)
+          echo "unexpected HTTP $code uploading $PACKAGE:" >&2
+          cat "$upload_log" >&2
+          exit 1
+          ;;
+        esac

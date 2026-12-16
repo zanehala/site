@@ -1,93 +1,84 @@
-# Default values for site.
-# This is a YAML-formatted file.
+# Default values for the site chart.
 # Declare variables to be passed into your templates.
 
 replicaCount: 1
 
 image:
-  repository: registry.zanelab.com/zhala/site
+  # OCI image published by Woodpecker to the Gitea registry.
+  repository: git.h2.zanelab.com/zhala/site
   pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
-  tag: 41
+  tag: ""
+  # Optional: pin the image by digest (takes precedence over tag/appVersion).
+  digest: ""
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 
+# The app does not use the Kubernetes API.
 serviceAccount:
-  # Specifies whether a service account should be created
-  create: true
-  # Annotations to add to the service account
+  create: false
   annotations: {}
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template
   name: ""
+  automountToken: false
 
-podAnnotations: 
-  prometheus.io/scrape: "true"
-  prometheus.io/path: "/metrics"
-  prometheus.io/port: "80"
+podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# Nonroot hardening matching the currently deployed workload (uid/gid 65534).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
 
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
 
 service:
   type: ClusterIP
-  port: 80
+  port: 8080
 
 ingress:
-  enabled: enabled
-  className: nginx
-  annotations:
-    external-dns.alpha.kubernetes.io/target: "homelab-prod-tunnel.zanelab.com"
-    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: &host site.zanelab.com
-      paths:
-        - path: /
-          pathType: Prefix
-  tls:
-   - secretName: site-tls-certificate
-     hosts:
-       - *host
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts: []
+  # - host: site.example.com
+  #   paths:
+  #     - path: /
+  #       pathType: Prefix
+  tls: []
+  # - secretName: site-tls
+  #   hosts:
+  #     - site.example.com
 
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
-
-environment:
-  HUGO_ENV: production
+# Cilium ingress-only NetworkPolicy (opt-in).
+networkPolicy:
+  enabled: false
 
 podMonitor:
-  enabled: true
+  enabled: false
   metricsEndpoints:
     - port: http
+  extraLabels: {}
+
+resources: {}
+
+# Extra environment variables for the container.
+environment:
+  PYTHONDONTWRITEBYTECODE: "1"
 
 autoscaling:
   enabled: false
   minReplicas: 1
   maxReplicas: 100
   targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
 
 nodeSelector: {}
 
