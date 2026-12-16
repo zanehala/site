@@ -19,7 +19,7 @@ On pushes to `master` only:
 - `build-image` uses `woodpeckerci/plugin-docker-buildx` to publish a `linux/amd64` image to `git.h2.zanelab.com/zhala/site`, tagged with the seven-character commit SHA. The Dockerfile checks the built site's main pages before publishing.
 - `publish-chart` packages the chart as `<Chart.yaml version>-ci.<pipeline number>` with `--app-version` set to the same 7-character commit SHA, then uploads it to the Gitea Helm registry (`https://git.h2.zanelab.com/api/packages/zhala/helm/api/charts`). If that chart version already exists (HTTP 409, e.g. after restarting the pipeline), the already-published package is verified against this build: an identical version counts as success, a mismatch fails the step.
 
-Woodpecker uses `gitea_registry_token`, a `gitea_admin` token scoped to `write:package`, for the image push and chart upload. It is limited to the two publishing images on push events.
+Woodpecker uses the repository's push-only `gitea_registry_token`, a `gitea_admin` token scoped to `write:package`. The publishing steps run only for pushes to `master`. Leave the secret's plugin image filter empty so the Helm command step can use it.
 
 To use the published chart:
 
