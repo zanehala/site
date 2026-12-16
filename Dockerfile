@@ -24,6 +24,6 @@ COPY main.py wsgi.py ./
 COPY --from=content /site/public /public
 
 USER 65534:65534
-RUN python -B -c 'from wsgi import app; client = app.test_client(); assert client.get("/test").data == b"1234"; assert all(client.get(path).status_code == 200 for path in ("/", "/about/", "/gravel-map/")); assert client.get("/metrics").status_code == 404'
+RUN python -B -c 'from wsgi import app; client = app.test_client(); assert all(client.get(path).status_code == 200 for path in ("/", "/about/", "/gravel-map/")); assert client.get("/metrics").status_code == 404'
 EXPOSE 8080
 CMD ["gunicorn", "--bind=0.0.0.0:8080", "--workers=4", "wsgi:app"]

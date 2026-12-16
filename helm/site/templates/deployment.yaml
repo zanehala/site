@@ -45,7 +45,7 @@ spec:
               protocol: TCP
           readinessProbe:
             httpGet:
-              path: /test
+              path: /
               port: http
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

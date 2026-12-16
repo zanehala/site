@@ -13,6 +13,6 @@ spec:
     - name: wget
       image: busybox
       command: ['wget']
-      args: ['--spider', 'http://{{ include "site.fullname" . }}:{{ .Values.service.port }}/test']
+      args: ['--spider', 'http://{{ include "site.fullname" . }}:{{ .Values.service.port }}/']
   restartPolicy: Never
 {{- end }}
